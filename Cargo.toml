@@ -1,0 +1,6 @@
+[package]
+name = "ze-delivery-sdk"
+version = "0.1.0"
+edition = "2024"
+description = "Biblioteca Rust para integração com o Zé Delivery"
+publish = false
