@@ -56,3 +56,26 @@ No teste real de 24/12/2026 sobre o código:
 Itens e histórico preservam a ordem da API. Uma lista ausente, nula ou de tipo inesperado resulta em None. Uma lista vazia resulta em Some com zero entradas. Cada objeto com pelo menos um campo legível entra em entries; cada elemento sem nenhum campo legível incrementa unreadable na respectiva lista. Campos opcionais ilegíveis ficam como None. Status desconhecidos preservam o texto original.
 
 Detalhe ausente, nulo ou com número inutilizável resulta em UnexpectedResponse. A resposta real para um número inexistente ainda é desconhecida. A consulta do SDK foi validada com servidor local e o formato do HAR. A seleção de campos exclui CPF e e-mails.
+
+## Histórico de pedidos
+
+A consulta segue a captura HAR e foi verificada com servidor local. No teste real de 24/12/2026, o período de um dia operacional exigiu duas páginas, sem pedidos repetidos ou ilegíveis: a primeira com 50, a segunda com o restante e a terceira vazia. Vieram RECEIVE, TURBO e PICKUP; status DELIVERED, USER_CANCELLED, POC_ABANDONED e DM_CANCELLATION_REQUEST; e nota nula ou 5. Data, total, nome e pagamento vieram em todos, com as datas dentro do período. A correspondência dos valores com o painel não foi confirmada.
+
+`orders().history(&session, &period, page)` envia a consulta sellerOrderHistory, somente leitura, com três variáveis:
+
+```json
+{
+  "pagination": { "page": 1, "perPage": 50 },
+  "period": { "start": "2026-12-23T09:00:00.000Z", "end": "2026-12-24T08:59:59.000Z" },
+  "filter": { "orderStatus": [], "ratings": [], "courierEmail": "", "paymentMethods": [], "deliveryTypes": [] }
+}
+```
+
+- **Período:** texto ISO 8601 em UTC, enviado sem validação local. Um período recusado pelo Zé segue a tabela de falhas (normalmente Api). O formato real da recusa é desconhecido.
+- **Páginas:** começam em 1, com 50 pedidos fixos. A página 0 resulta em InvalidInput, sem chamada. O chamador avança até vir uma página sem pedidos legíveis e sem ilegíveis. O SDK não pagina sozinho, e muitas chamadas seguidas podem acionar a proteção contra robôs.
+- **Filtros:** nenhum nesta versão. Na captura do portal, todas as listas de filtro foram vazias e a resposta trouxe entregas (RECEIVE) e retiradas (PICKUP).
+- **Campos:** number, date, status, delivery_type, payment, discount, total, rating e customer. Desconto e total seguem a mesma conversão em centavos de active().
+- **Avaliação:** na captura, a maioria dos pedidos tem `rating` nulo e os avaliados trazem rating.value inteiro (todos com 5). A escala **não está confirmada**; o SDK aceita número e deixa ausente qualquer outro formato.
+- **Fora da consulta:** CPF, e-mails (inclusive courierEmail), cupom, código de entrega e endereço. O filtro courierEmail é enviado vazio. O Debug de HistoryOrder é mascarado, inclusive número e nome.
+
+O resultado OrderHistory separa orders de unreadable, como em active(). Pedido sem número utilizável entra na contagem, campo opcional inválido fica como None e status ou tipos desconhecidos preservam o texto em Unknown(String). orderHistory ausente, nulo ou que não seja array resulta em UnexpectedResponse. Sessão vencida resulta em SessionExpired, sem nova tentativa.

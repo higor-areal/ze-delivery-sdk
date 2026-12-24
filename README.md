@@ -1,6 +1,6 @@
 # Zé Delivery SDK
 
-Biblioteca Rust não oficial para autenticar parceiros do Zé Delivery e consultar a loja e os pedidos ativos. O cliente usa um runtime Tokio e pode ser reutilizado por vários parceiros. Cada chamada recebe suas próprias credenciais.
+Biblioteca Rust não oficial para autenticar parceiros do Zé Delivery e consultar a loja, os pedidos ativos e o histórico de pedidos. O cliente usa um runtime Tokio e pode ser reutilizado por vários parceiros. Cada chamada recebe suas próprias credenciais.
 
 ```rust
 use ze_delivery_sdk::{Email, LoginOutcome, MfaCode, Session, ZeClient, ZeError};
@@ -55,3 +55,27 @@ async fn consultar(ze: &ZeClient, session: &Session) -> Result<(), ZeError> {
 ```
 
 As consultas são somente leitura. Cada chamada usa a sessão recebida. Se a consulta retornar `ZeError::SessionExpired`, quem chama decide quando refazer o login. Os totais são expostos em centavos por `Money::cents()`.
+
+## Histórico de pedidos
+
+O período usa texto ISO 8601 em UTC. As páginas começam em 1 e têm 50 pedidos. Avance até vir uma página sem pedidos legíveis e sem ilegíveis, sempre com um limite de páginas.
+
+```rust
+use ze_delivery_sdk::{Session, ZeClient, ZeError, history::Period};
+
+async fn historico(ze: &ZeClient, session: &Session) -> Result<(), ZeError> {
+    let period = Period {
+        start: "2026-12-23T09:00:00.000Z".into(),
+        end: "2026-12-24T08:59:59.000Z".into(),
+    };
+    // O limite evita chamadas sem fim caso a API repita páginas.
+    for page in 1..=100 {
+        let result = ze.orders().history(session, &period, page).await?;
+        if result.orders.is_empty() && result.unreadable == 0 {
+            break;
+        }
+        println!("Página {page}: legíveis {}; ilegíveis {}", result.orders.len(), result.unreadable);
+    }
+    Ok(())
+}
+```
