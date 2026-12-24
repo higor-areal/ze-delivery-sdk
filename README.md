@@ -1,6 +1,6 @@
 # Zé Delivery SDK
 
-Biblioteca Rust não oficial para autenticar parceiros do Zé Delivery e consultar a loja, os pedidos ativos e o histórico de pedidos. O cliente usa um runtime Tokio e pode ser reutilizado por vários parceiros. Cada chamada recebe suas próprias credenciais.
+Biblioteca Rust não oficial para autenticar parceiros do Zé Delivery e consultar a loja, os pedidos ativos, o histórico de pedidos e o catálogo de produtos. O cliente usa um runtime Tokio e pode ser reutilizado por vários parceiros. Cada chamada recebe suas próprias credenciais.
 
 ```rust
 use ze_delivery_sdk::{Email, LoginOutcome, MfaCode, Session, ZeClient, ZeError};
@@ -77,5 +77,25 @@ async fn historico(ze: &ZeClient, session: &Session) -> Result<(), ZeError> {
         println!("Página {page}: legíveis {}; ilegíveis {}", result.orders.len(), result.unreadable);
     }
     Ok(())
+}
+```
+
+## Produtos
+
+Escolha `ProductFilter::Available`, `Unavailable` ou `All`. O exemplo conta os produtos ativados legíveis em até dez páginas e devolve None se o limite for atingido antes do fim, para uma contagem parcial não passar por total. Uma página que só contém itens ilegíveis também precisa ser percorrida.
+
+```rust
+use ze_delivery_sdk::{ProductFilter, Session, ZeClient, ZeError};
+
+async fn count_products(ze: &ZeClient, session: &Session) -> Result<Option<usize>, ZeError> {
+    let mut count = 0;
+    for page in 1..=10 {
+        let result = ze.products().list(session, ProductFilter::Available, page).await?;
+        if result.items.is_empty() && result.unreadable == 0 {
+            return Ok(Some(count));
+        }
+        count += result.items.len();
+    }
+    Ok(None)
 }
 ```
