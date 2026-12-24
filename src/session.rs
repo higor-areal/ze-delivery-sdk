@@ -75,6 +75,26 @@ pub struct Session {
 }
 
 impl Session {
+    pub(crate) fn cookie(&self) -> Result<reqwest::header::HeaderValue, ZeError> {
+        for token in [&self.access_token, &self.refresh_token] {
+            if !token
+                .bytes()
+                .all(|b| matches!(b, 0x21 | 0x23..=0x2B | 0x2D..=0x3A | 0x3C..=0x5B | 0x5D..=0x7E))
+            {
+                return Err(ZeError::InvalidInput { field: "tokens" });
+            }
+        }
+        let text = Zeroizing::new(format!(
+            "seu_ze_access_token={}; seu_ze_refresh_token={}",
+            self.access_token.as_str(),
+            self.refresh_token.as_str()
+        ));
+        let mut header = reqwest::header::HeaderValue::from_bytes(text.as_bytes())
+            .map_err(|_| ZeError::InvalidInput { field: "tokens" })?;
+        header.set_sensitive(true);
+        Ok(header)
+    }
+
     pub fn from_parts(access_token: String, refresh_token: String) -> Result<Self, ZeError> {
         let access_token = Zeroizing::new(access_token);
         let refresh_token = Zeroizing::new(refresh_token);
@@ -96,3 +116,14 @@ impl Session {
 }
 
 masked_debug!(Email, MfaCode, LoginChallenge, Session);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn marks_cookie_sensitive() {
+        let session =
+            Session::from_parts("access-fixture".into(), "refresh-fixture".into()).unwrap();
+        assert!(session.cookie().unwrap().is_sensitive());
+    }
+}

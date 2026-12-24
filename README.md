@@ -1,6 +1,6 @@
 # Zé Delivery SDK
 
-Biblioteca Rust não oficial para autenticar um parceiro do Zé Delivery. O cliente usa um runtime Tokio e pode ser reutilizado por vários parceiros. Cada chamada recebe suas próprias credenciais.
+Biblioteca Rust não oficial para autenticar parceiros do Zé Delivery e consultar a loja e os pedidos ativos. O cliente usa um runtime Tokio e pode ser reutilizado por vários parceiros. Cada chamada recebe suas próprias credenciais.
 
 ```rust
 use ze_delivery_sdk::{Email, LoginOutcome, MfaCode, Session, ZeClient, ZeError};
@@ -23,7 +23,7 @@ async fn autenticar(
 
 Crie o e-mail com `Email::new` e o código com `MfaCode::new`. Trate o código como texto para preservar zeros à esquerda. Para guardar os tokens, use `session.into_parts()` e reconstrua com `Session::from_parts(access_token, refresh_token)`. O SDK limpa o armazenamento interno de e-mail, MFA e tokens ao descartá-los. A senha emprestada e os valores extraídos ficam sob responsabilidade de quem chama. A limpeza não cobre buffers temporários de JSON, HTTP ou TLS.
 
-[Contrato de autenticação](docs/api.md) · [Regras de contribuição](AGENTS.md)
+[Contrato de autenticação e consultas](docs/api.md) · [Regras de contribuição](AGENTS.md)
 
 ## Desenvolvimento
 
@@ -34,3 +34,18 @@ cargo test --locked
 ```
 
 A suíte de integração usa um servidor HTTP local com credenciais fictícias.
+
+## Loja e pedidos ativos
+
+```rust
+use ze_delivery_sdk::{Session, ZeClient, ZeError};
+
+async fn consultar(ze: &ZeClient, session: &Session) -> Result<(), ZeError> {
+    let loja = ze.shop().status(session).await?;
+    let pedidos = ze.orders().active(session).await?;
+    println!("Loja aberta: {:?}; pedidos legíveis: {}; ilegíveis: {}", loja.is_open, pedidos.orders.len(), pedidos.unreadable);
+    Ok(())
+}
+```
+
+As consultas são somente leitura. Cada chamada usa a sessão recebida. Se a consulta retornar `ZeError::SessionExpired`, quem chama decide quando refazer o login. Os totais são expostos em centavos por `Money::cents()`.
