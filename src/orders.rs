@@ -6,7 +6,18 @@ use std::fmt;
 const QUERY: &str = "query sellerActiveOrders($search: String, $deliveryType: Int) {
     activeOrders(search: $search, deliveryType: $deliveryType) {
         number date status totalPrice customer { name }
-        delivery { type address { street complement province neighborhood city } }
+        delivery { type code address { street complement province neighborhood city } }
+        payment { type }
+    }
+}";
+
+const DETAIL_QUERY: &str = "query sellerOrderDetail($number: String!) {
+    sellerOrderDetail(number: $number) {
+        number date status customer { name }
+        items { name amount unitPrice totalPrice }
+        charging { subTotal discount shippingFee total }
+        statusHistories { status date }
+        delivery { type code address { street complement province neighborhood city } }
         payment { type }
     }
 }";
@@ -20,6 +31,35 @@ pub struct ActiveOrders {
 }
 
 impl Orders<'_> {
+    /// Consulta o detalhe pelo número retornado na lista de pedidos.
+    pub async fn detail(
+        &self,
+        session: &Session,
+        number: &OrderNumber,
+    ) -> Result<OrderDetail, ZeError> {
+        let data = self
+            .0
+            .query(
+                "sellerOrderDetail",
+                DETAIL_QUERY,
+                json!({"number":number.as_str()}),
+                session,
+            )
+            .await?;
+        let value = &data["sellerOrderDetail"];
+        // Um número inteiro na resposta perde os zeros à esquerda.
+        let requested = match value["number"].as_u64() {
+            Some(found) => number.as_str().parse() == Ok(found),
+            None => value["number"].as_str() == Some(number.as_str()),
+        };
+        requested
+            .then(|| OrderDetail::parse(value))
+            .flatten()
+            .ok_or(ZeError::UnexpectedResponse {
+                operation: "sellerOrderDetail",
+            })
+    }
+
     pub async fn active(&self, session: &Session) -> Result<ActiveOrders, ZeError> {
         let mut data = self
             .0
@@ -143,6 +183,15 @@ impl<'de> Deserialize<'de> for Money {
     }
 }
 
+/// Exatamente 4 dígitos. Um inteiro na resposta perde os zeros à esquerda.
+fn delivery_code(value: &Value) -> Option<String> {
+    let code = match value {
+        Value::Number(n) => format!("{:04}", n.as_u64()?),
+        _ => string(value)?,
+    };
+    (code.len() == 4 && code.bytes().all(|c| c.is_ascii_digit())).then_some(code)
+}
+
 fn string(value: &Value) -> Option<String> {
     value.as_str().map(str::to_owned)
 }
@@ -167,6 +216,7 @@ impl ActiveOrder {
             }),
             delivery: delivery.is_object().then(|| Delivery {
                 delivery_type: string(&delivery["type"]).map(DeliveryType::from),
+                code: delivery_code(&delivery["code"]),
                 address: address.is_object().then(|| Address {
                     street: string(&address["street"]),
                     complement: string(&address["complement"]),
@@ -197,6 +247,9 @@ pub struct Customer {
 pub struct Delivery {
     #[serde(rename = "type")]
     pub delivery_type: Option<DeliveryType>,
+    /// Código de 4 dígitos que o cliente informa. Não registre em logs.
+    /// Ainda não confirmado em uma retirada real em andamento.
+    pub code: Option<String>,
     pub address: Option<Address>,
 }
 #[derive(Deserialize)]
@@ -219,3 +272,105 @@ macro_rules! private_debug {
     })+}
 }
 private_debug!(ActiveOrder, OrderNumber, Customer, Delivery, Address);
+
+pub struct OrderDetail {
+    pub number: OrderNumber,
+    pub date: Option<String>,
+    pub status: Option<OrderStatus>,
+    pub customer: Option<Customer>,
+    pub delivery: Option<Delivery>,
+    pub payment: Option<Vec<Option<Payment>>>,
+    pub items: Option<DetailList<OrderItem>>,
+    pub charging: Option<Charging>,
+    pub status_histories: Option<DetailList<StatusEvent>>,
+}
+
+/// Entradas legíveis, na ordem da resposta, e contagem das demais.
+#[derive(Debug)]
+pub struct DetailList<T> {
+    pub entries: Vec<T>,
+    pub unreadable: usize,
+}
+
+impl<T> DetailList<T> {
+    fn parse(value: &Value, parse_entry: impl Fn(&Value) -> Option<T>) -> Option<Self> {
+        let array = value.as_array()?;
+        let entries: Vec<_> = array.iter().filter_map(parse_entry).collect();
+        Some(Self {
+            unreadable: array.len() - entries.len(),
+            entries,
+        })
+    }
+}
+
+pub struct OrderItem {
+    pub name: Option<String>,
+    pub amount: Option<u64>,
+    pub unit_price: Option<Money>,
+    pub total_price: Option<Money>,
+}
+#[derive(Debug)]
+pub struct Charging {
+    pub sub_total: Option<Money>,
+    pub discount: Option<Money>,
+    pub shipping_fee: Option<Money>,
+    pub total: Option<Money>,
+}
+pub struct StatusEvent {
+    pub status: Option<OrderStatus>,
+    pub date: Option<String>,
+}
+
+fn money(value: &Value) -> Option<Money> {
+    value.as_number().and_then(Money::from_number)
+}
+
+impl OrderItem {
+    fn parse(v: &Value) -> Option<Self> {
+        let item = Self {
+            name: string(&v["name"]),
+            amount: v["amount"].as_u64(),
+            unit_price: money(&v["unitPrice"]),
+            total_price: money(&v["totalPrice"]),
+        };
+        (item.name.is_some()
+            || item.amount.is_some()
+            || item.unit_price.is_some()
+            || item.total_price.is_some())
+        .then_some(item)
+    }
+}
+
+impl StatusEvent {
+    fn parse(v: &Value) -> Option<Self> {
+        let event = Self {
+            status: string(&v["status"]).map(OrderStatus::from),
+            date: string(&v["date"]),
+        };
+        (event.status.is_some() || event.date.is_some()).then_some(event)
+    }
+}
+
+impl OrderDetail {
+    fn parse(value: &Value) -> Option<Self> {
+        let common = ActiveOrder::parse(value)?;
+        let charging = &value["charging"];
+        Some(Self {
+            number: common.number,
+            date: common.date,
+            status: common.status,
+            customer: common.customer,
+            delivery: common.delivery,
+            payment: common.payment,
+            items: DetailList::parse(&value["items"], OrderItem::parse),
+            status_histories: DetailList::parse(&value["statusHistories"], StatusEvent::parse),
+            charging: charging.is_object().then(|| Charging {
+                sub_total: money(&charging["subTotal"]),
+                discount: money(&charging["discount"]),
+                shipping_fee: money(&charging["shippingFee"]),
+                total: money(&charging["total"]),
+            }),
+        })
+    }
+}
+private_debug!(OrderDetail, OrderItem, StatusEvent);

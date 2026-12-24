@@ -296,3 +296,25 @@ fn regression_discounted_total_noise() {
         assert!(serde_json::from_str::<Money>(raw).is_err(), "total {raw}");
     }
 }
+
+#[tokio::test]
+async fn reads_delivery_code_without_exposing_it_in_debug() {
+    for (raw, expected) in [
+        (json!("0123"), Some("0123")),
+        (json!(123), Some("0123")),
+        (json!("12345"), None),
+        (json!("12a4"), None),
+        (json!(12345), None),
+        (Value::Null, None),
+    ] {
+        let result = active(
+            json!({"activeOrders":[{"number":"001","delivery":{"type":"PICKUP","code":raw}}]}),
+        )
+        .await
+        .unwrap();
+        let delivery = result.orders[0].delivery.as_ref().unwrap();
+        assert_eq!(delivery.delivery_type, Some(DeliveryType::Pickup));
+        assert_eq!(delivery.code.as_deref(), expected);
+        assert!(!format!("{delivery:?}").contains("0123"));
+    }
+}
