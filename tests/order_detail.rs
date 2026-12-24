@@ -46,7 +46,7 @@ async fn detail(status: u16, data: Value) -> Result<OrderDetail, ZeError> {
             .join(" ");
         assert_eq!(
             query,
-            "query sellerOrderDetail($number: String!) { sellerOrderDetail(number: $number) { number date status customer { name } items { name amount unitPrice totalPrice } charging { subTotal discount shippingFee total } statusHistories { status date } delivery { type code address { street complement province neighborhood city } } payment { type } } }"
+            "query sellerOrderDetail($number: String!) { sellerOrderDetail(number: $number) { number date status customer { name } items { name amount unitPrice totalPrice } charging { subTotal discount shippingFee total } statusHistories { status date } delivery { type address { street complement province neighborhood city } } payment { type } } }"
         );
         let body = json!({"data":data}).to_string();
         write!(
