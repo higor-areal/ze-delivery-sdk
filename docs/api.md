@@ -79,3 +79,17 @@ A consulta segue a captura HAR e foi verificada com servidor local. No teste rea
 - **Fora da consulta:** CPF, e-mails (inclusive courierEmail), cupom, código de entrega e endereço. O filtro courierEmail é enviado vazio. O Debug de HistoryOrder é mascarado, inclusive número e nome.
 
 O resultado OrderHistory separa orders de unreadable, como em active(). Pedido sem número utilizável entra na contagem, campo opcional inválido fica como None e status ou tipos desconhecidos preservam o texto em Unknown(String). orderHistory ausente, nulo ou que não seja array resulta em UnexpectedResponse. Sessão vencida resulta em SessionExpired, sem nova tentativa.
+
+## Produtos
+
+`products().list(&session, filter, page)` consulta uma página do inventário com a operação de leitura `sellerProductInventory`. Cada chamada usa o Cookie e o tratamento de erros das demais consultas com sessão.
+
+| Filtro | Variável `filters` |
+|---|---|
+| `ProductFilter::Available` | `{"availableDays":7}` |
+| `ProductFilter::Unavailable` | `{"unavailableDays":7}` |
+| `ProductFilter::All` | `{}` |
+
+A consulta foi verificada com servidor local e o formato do HAR. No teste real de 24/12/2026, os três filtros responderam sem itens ilegíveis: ativados só trouxe itens ativos, desativados só inativos, sem produto em comum, e todos preservaram nome e preço; o código externo veio apenas em parte deles. Do catálogo inteiro foi lida só a primeira página, com 50 itens. A correspondência com o painel não foi confirmada. Os dois primeiros filtros vêm dos workflows, e o alcance da janela de sete dias ainda precisa de confirmação. Na captura, o portal enviou `{}` e `perPage: 30`. O SDK envia `perPage: 50` e começa na página 1. A página 0 resulta em `InvalidInput` antes do envio. O total de `paginationInfo` já divergiu dos itens recebidos. Avance até que `items` esteja vazio e `unreadable` seja zero.
+
+Cada produto legível preserva o `productVariantId` em texto. Um ID ausente, de outro tipo, vazio ou composto apenas de espaços incrementa `unreadable`. Código externo, nome, disponibilidade e preço são opcionais. O preço ao consumidor usa a conversão dos pedidos para centavos, acessível por `Money::cents()`. Um preço inválido fica como `None`. Se `productInventory.items` estiver ausente ou tiver outro tipo que não seja uma lista, o resultado é `UnexpectedResponse`.

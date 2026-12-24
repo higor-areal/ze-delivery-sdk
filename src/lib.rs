@@ -10,6 +10,8 @@ pub use error::{NetworkKind, ZeApiError, ZeError};
 pub use session::{Email, LoginChallenge, MfaCode, Session};
 pub mod history;
 pub mod orders;
+pub mod products;
 pub mod shop;
 pub use orders::Orders;
+pub use products::{ProductFilter, Products};
 pub use shop::Shop;
