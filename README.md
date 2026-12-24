@@ -35,7 +35,7 @@ cargo test --locked
 
 A suíte de integração usa um servidor HTTP local com credenciais fictícias.
 
-## Loja e pedidos ativos
+## Loja, pedidos ativos e detalhe
 
 ```rust
 use ze_delivery_sdk::{Session, ZeClient, ZeError};
@@ -44,6 +44,12 @@ async fn consultar(ze: &ZeClient, session: &Session) -> Result<(), ZeError> {
     let loja = ze.shop().status(session).await?;
     let pedidos = ze.orders().active(session).await?;
     println!("Loja aberta: {:?}; pedidos legíveis: {}; ilegíveis: {}", loja.is_open, pedidos.orders.len(), pedidos.unreadable);
+    if let Some(order) = pedidos.orders.first() {
+        let detail = ze.orders().detail(session, &order.number).await?;
+        if let Some(items) = detail.items {
+            println!("Itens legíveis: {}; ilegíveis: {}", items.entries.len(), items.unreadable);
+        }
+    }
     Ok(())
 }
 ```
