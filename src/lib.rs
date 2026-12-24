@@ -2,7 +2,9 @@
 mod auth;
 mod client;
 mod error;
+mod pickup;
 mod session;
+pub use pickup::{PickupCode, PickupDetails, PickupMessage, PickupOutcome};
 
 pub use auth::{Auth, LoginOutcome};
 pub use client::ZeClient;

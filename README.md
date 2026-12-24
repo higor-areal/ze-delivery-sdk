@@ -54,7 +54,7 @@ async fn consultar(ze: &ZeClient, session: &Session) -> Result<(), ZeError> {
 }
 ```
 
-As consultas são somente leitura. Cada chamada usa a sessão recebida. Se a consulta retornar `ZeError::SessionExpired`, quem chama decide quando refazer o login. Os totais são expostos em centavos por `Money::cents()`.
+Loja, pedidos e produtos têm consultas de leitura. A confirmação de retirada é a primeira operação do SDK que altera um pedido na loja. Cada chamada usa a sessão recebida. Se a consulta retornar `ZeError::SessionExpired`, quem chama decide quando refazer o login. Os totais são expostos em centavos por `Money::cents()`.
 
 ## Histórico de pedidos
 
@@ -99,3 +99,20 @@ async fn count_products(ze: &ZeClient, session: &Session) -> Result<Option<usize
     Ok(None)
 }
 ```
+
+## Confirmar uma retirada
+
+Use o número do pedido e os quatro dígitos informados pelo cliente, preservando os zeros à esquerda.
+
+```rust
+use ze_delivery_sdk::{PickupCode, PickupOutcome, Session, ZeClient, ZeError, orders::OrderNumber};
+
+async fn confirm(ze: &ZeClient, session: &Session, number: &OrderNumber, input: String)
+    -> Result<PickupOutcome, ZeError>
+{
+    let code = PickupCode::new(input)?;
+    ze.orders().confirm_pickup(session, number, &code).await
+}
+```
+
+`Confirmed` indica confirmação e `Refused` indica recusa; a recusa chega como `Ok`, então verifique o resultado. Só `Confirmed` e `Refused` são respostas conclusivas do Zé. `InvalidInput` ocorre antes do envio. Com qualquer outro erro (rede, timeout, HTTP, `Api`, `SessionExpired` ou resposta inesperada), o resultado é desconhecido: consulte o pedido antes de tentar de novo, refazendo o login primeiro se a sessão expirou.

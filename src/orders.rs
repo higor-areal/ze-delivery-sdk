@@ -6,7 +6,7 @@ use std::fmt;
 const QUERY: &str = "query sellerActiveOrders($search: String, $deliveryType: Int) {
     activeOrders(search: $search, deliveryType: $deliveryType) {
         number date status totalPrice customer { name }
-        delivery { type code address { street complement province neighborhood city } }
+        delivery { type address { street complement province neighborhood city } }
         payment { type }
     }
 }";
@@ -17,7 +17,7 @@ const DETAIL_QUERY: &str = "query sellerOrderDetail($number: String!) {
         items { name amount unitPrice totalPrice }
         charging { subTotal discount shippingFee total }
         statusHistories { status date }
-        delivery { type code address { street complement province neighborhood city } }
+        delivery { type address { street complement province neighborhood city } }
         payment { type }
     }
 }";
@@ -183,15 +183,6 @@ impl<'de> Deserialize<'de> for Money {
     }
 }
 
-/// Exatamente 4 dígitos. Um inteiro na resposta perde os zeros à esquerda.
-fn delivery_code(value: &Value) -> Option<String> {
-    let code = match value {
-        Value::Number(n) => format!("{:04}", n.as_u64()?),
-        _ => string(value)?,
-    };
-    (code.len() == 4 && code.bytes().all(|c| c.is_ascii_digit())).then_some(code)
-}
-
 fn string(value: &Value) -> Option<String> {
     value.as_str().map(str::to_owned)
 }
@@ -216,7 +207,6 @@ impl ActiveOrder {
             }),
             delivery: delivery.is_object().then(|| Delivery {
                 delivery_type: string(&delivery["type"]).map(DeliveryType::from),
-                code: delivery_code(&delivery["code"]),
                 address: address.is_object().then(|| Address {
                     street: string(&address["street"]),
                     complement: string(&address["complement"]),
@@ -247,9 +237,6 @@ pub struct Customer {
 pub struct Delivery {
     #[serde(rename = "type")]
     pub delivery_type: Option<DeliveryType>,
-    /// Código de 4 dígitos que o cliente informa. Não registre em logs.
-    /// Ainda não confirmado em uma retirada real em andamento.
-    pub code: Option<String>,
     pub address: Option<Address>,
 }
 #[derive(Deserialize)]
