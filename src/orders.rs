@@ -197,7 +197,7 @@ fn string(value: &Value) -> Option<String> {
 }
 
 impl ActiveOrder {
-    fn parse(value: &Value) -> Option<Self> {
+    pub(crate) fn parse(value: &Value) -> Option<Self> {
         let number = match &value["number"] {
             Value::String(s) => s.clone(),
             Value::Number(n) if n.is_i64() || n.is_u64() => n.to_string(),
@@ -321,7 +321,7 @@ pub struct StatusEvent {
     pub date: Option<String>,
 }
 
-fn money(value: &Value) -> Option<Money> {
+pub(crate) fn money(value: &Value) -> Option<Money> {
     value.as_number().and_then(Money::from_number)
 }
 
