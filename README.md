@@ -54,7 +54,7 @@ async fn consultar(ze: &ZeClient, session: &Session) -> Result<(), ZeError> {
 }
 ```
 
-Loja, pedidos e produtos têm consultas de leitura. A confirmação de retirada é a primeira operação do SDK que altera um pedido na loja. Cada chamada usa a sessão recebida. Se a consulta retornar `ZeError::SessionExpired`, quem chama decide quando refazer o login. Os totais são expostos em centavos por `Money::cents()`.
+Loja, pedidos e produtos têm consultas de leitura. A confirmação de retirada e o aceite alteram pedidos na loja. Cada chamada usa a sessão recebida. Se a consulta retornar `ZeError::SessionExpired`, quem chama decide quando refazer o login. Os totais são expostos em centavos por `Money::cents()`.
 
 ## Histórico de pedidos
 
@@ -116,3 +116,20 @@ async fn confirm(ze: &ZeClient, session: &Session, number: &OrderNumber, input: 
 ```
 
 `Confirmed` indica confirmação e `Refused` indica recusa; a recusa chega como `Ok`, então verifique o resultado. Só `Confirmed` e `Refused` são respostas conclusivas do Zé. `InvalidInput` ocorre antes do envio. Com qualquer outro erro (rede, timeout, HTTP, `Api`, `SessionExpired` ou resposta inesperada), o resultado é desconhecido: consulte o pedido antes de tentar de novo, refazendo o login primeiro se a sessão expirou.
+
+## Aceitar um pedido
+
+O aceite altera o pedido na loja. A operação envia um pedido por chamada. Se outra pessoa já tiver aceitado, o Zé pode responder `NotAccepted`. Consulte o status nesse caso.
+
+```rust
+use ze_delivery_sdk::{AcceptOutcome, Session, ZeClient, ZeError, orders::OrderNumber};
+
+async fn accept_order(ze: &ZeClient, session: &Session, number: &OrderNumber)
+    -> Result<AcceptOutcome, ZeError>
+{
+    // Com `NotAccepted`, consulte o status com `orders().detail`.
+    ze.orders().accept(session, number).await
+}
+```
+
+Qualquer erro diferente de `InvalidInput` deixa o resultado desconhecido: consulte o pedido antes de tentar novamente, refazendo o login primeiro se a sessão expirou. O SDK não repete o aceite automaticamente. O aceite pelo SDK foi testado na API real com um pedido de entrega.
