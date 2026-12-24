@@ -1,3 +1,10 @@
-//! Biblioteca Rust independente para integração com o Zé Delivery.
-//!
-//! O cliente HTTP e as operações da API serão adicionados em versões futuras.
+#![doc = include_str!("../README.md")]
+mod auth;
+mod client;
+mod error;
+mod session;
+
+pub use auth::{Auth, LoginOutcome};
+pub use client::ZeClient;
+pub use error::{NetworkKind, ZeApiError, ZeError};
+pub use session::{Email, LoginChallenge, MfaCode, Session};
